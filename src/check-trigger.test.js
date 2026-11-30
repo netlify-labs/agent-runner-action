@@ -182,6 +182,35 @@ describe('checkTrigger', () => {
     assert.equal(core.outputs['should-run'], 'true');
   });
 
+  it('treats pull_request like pull_request_target (same-repo PR runs, fork PR without association is blocked)', async () => {
+    const same = makeContext('pull_request', {
+      action: 'opened',
+      pull_request: { body: '@netlify build', author_association: 'NONE', head: { repo: { full_name: 'owner/repo' } } },
+      sender: { login: 'anyone' },
+    });
+    await checkTrigger({ github: mockGithub(), context: same, core });
+    assert.equal(core.outputs['should-run'], 'true');
+
+    const core2 = mockCore();
+    const fork = makeContext('pull_request', {
+      action: 'opened',
+      pull_request: { body: '@netlify build', author_association: 'NONE', head: { repo: { full_name: 'forker/repo' } } },
+      sender: { login: 'forker' },
+    });
+    await checkTrigger({ github: mockGithub('read'), context: fork, core: core2 });
+    assert.equal(core2.outputs['should-run'], 'false');
+  });
+
+  it('does NOT trigger pull_request synchronize from stale PR body text', async () => {
+    const context = makeContext('pull_request', {
+      action: 'synchronize',
+      pull_request: { body: '@netlify build', author_association: 'OWNER', head: { repo: { full_name: 'owner/repo' } } },
+      sender: { login: 'owner' },
+    });
+    await checkTrigger({ github: mockGithub(), context, core });
+    assert.equal(core.outputs['should-run'], 'false');
+  });
+
   it('blocks fork PRs without valid association', async () => {
     const context = makeContext('pull_request_target', {
       pull_request: {

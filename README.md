@@ -131,7 +131,7 @@ on:
           - claude
           - gemini
         default: 'codex'
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
   pull_request_review_comment:
     types: [created]
@@ -150,11 +150,14 @@ jobs:
   netlify-agent:
     # Skip bot senders early to avoid burning Actions minutes
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       (
-        github.event.sender.login != 'github-actions[bot]' &&
-        github.event.sender.login != 'netlify-coding[bot]' &&
-        github.event.sender.login != 'netlify[bot]'
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event.sender.login != 'github-actions[bot]' &&
+          github.event.sender.login != 'netlify-coding[bot]' &&
+          github.event.sender.login != 'netlify[bot]'
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -479,11 +482,13 @@ workflows do not break; SDK dispatch does not use CLI filter selection.
 - Common `@netlify` typos (`@nelify`, `@netlfy`, etc.) are recognised
 - Only status comments carry runner/session state markers. Result comments are scrubbed so user or agent prose cannot reflect status/history/state markers into bot-authored comments; they carry only a result identifier marker for the PR history TOC.
 
-### Trust model and `pull_request_target`
+### Trust model and `pull_request`
 
-The example workflow uses the `pull_request_target` trigger so that PRs opened from forks can trigger agent runs. This trigger is powerful: it runs in the context of the base repository with access to repository secrets (`NETLIFY_AUTH_TOKEN`) and a write-scoped `GITHUB_TOKEN`. Combined with checking out the PR's head commit, this is the pattern GitHub Security Lab describes as a ["pwn request"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/) — if misused, it lets a fork PR author exfiltrate secrets or push to your repo.
+The example workflow uses the `pull_request` trigger, and its job is guarded to same-repo PRs (`github.event.pull_request.head.repo.full_name == github.repository`). GitHub blocks `pull_request_target` by default in public repositories starting Dec 2, 2026, so the example no longer uses it. Fork PRs no longer start a run: under `pull_request` they get no repository secrets, so the guard skips them. Anyone who can push a branch to the repo (and open a PR with `@netlify` in the description) still starts the agent. Fork contributors can still get a run from a maintainer's `@netlify` comment, which arrives via `issue_comment`.
 
-This action is safe under that trigger because:
+The action still understands `pull_request_target`, so workflows pinned to older refs that use it keep working. That trigger runs in the context of the base repository with access to repository secrets (`NETLIFY_AUTH_TOKEN`) and a write-scoped `GITHUB_TOKEN`. Combined with checking out the PR's head commit, this is the pattern GitHub Security Lab describes as a ["pwn request"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/) — if misused, it lets a fork PR author exfiltrate secrets or push to your repo.
+
+The action is safe in either mode because:
 
 1. **Author-association gate.** Before checkout, the action checks `author_association` on the event and drops anything that isn't `COLLABORATOR`, `MEMBER`, `OWNER`, or a user with write permission on the repo. Fork PRs from outside contributors are skipped.
 2. **No PR code is executed on the runner.** After checkout, the workflow only inspects `package.json` for framework detection, runs `git diff` against the base branch, installs action-owned dependencies from `github.action_path`, installs a pinned Netlify CLI for site metadata, and hands the prompt to Netlify's remote agent service. The agent itself runs on Netlify infrastructure, not on your runner.

@@ -62,7 +62,7 @@ module.exports = async function getContext({ github, context, core }) {
       triggerText = '@netlify ' + triggerText;
     }
 
-  } else if (context.eventName === 'pull_request_target') {
+  } else if ((context.eventName === 'pull_request' || context.eventName === 'pull_request_target')) {
     const pr = payload.pull_request;
     isPR = true;
     issueNumber = pr?.number;
@@ -191,7 +191,7 @@ module.exports = async function getContext({ github, context, core }) {
     sourceUrl = payload.review?.html_url || '';
   } else if (context.eventName === 'issues') {
     sourceUrl = payload.issue?.html_url || '';
-  } else if (context.eventName === 'pull_request_target') {
+  } else if ((context.eventName === 'pull_request' || context.eventName === 'pull_request_target')) {
     sourceUrl = payload.pull_request?.html_url || '';
   }
   if (sourceUrl) {
