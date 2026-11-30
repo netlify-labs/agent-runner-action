@@ -86,7 +86,7 @@ on:
         required: false
         type: string
         default: ''
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
   pull_request_review_comment:
     types: [created]
@@ -108,11 +108,14 @@ jobs:
   netlify-agent:
     # Skip bot senders to avoid burning Actions minutes
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       (
-        github.event.sender.login != 'github-actions[bot]' &&
-        github.event.sender.login != 'netlify-coding[bot]' &&
-        github.event.sender.login != 'netlify[bot]'
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event.sender.login != 'github-actions[bot]' &&
+          github.event.sender.login != 'netlify-coding[bot]' &&
+          github.event.sender.login != 'netlify[bot]'
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 25

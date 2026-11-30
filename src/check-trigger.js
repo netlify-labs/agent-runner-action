@@ -36,10 +36,10 @@ module.exports = async function checkTrigger({ github, context, core }) {
   // Determine the text to scan for @netlify
   if (event === 'workflow_dispatch') {
     shouldRun = true;
-  } else if (event === 'pull_request_target') {
+  } else if (event === 'pull_request' || event === 'pull_request_target') {
     const payload = /** @type {Record<string, unknown>} */ (context.payload || {});
     if (payload.action === 'synchronize') {
-      console.log('Skipping pull_request_target synchronize; use an explicit @netlify comment for follow-up runs');
+      console.log(`Skipping ${event} synchronize; use an explicit @netlify comment for follow-up runs`);
       triggerBody = '';
     } else {
       triggerBody = (context.payload.pull_request || {}).body || '';
@@ -81,7 +81,7 @@ module.exports = async function checkTrigger({ github, context, core }) {
     let association = '';
     let isFork = false;
 
-    if (event === 'pull_request_target') {
+    if (event === 'pull_request' || event === 'pull_request_target') {
       association = (context.payload.pull_request || {}).author_association || '';
       const headRepoName = context.payload.pull_request?.head?.repo?.full_name || '';
       const baseRepoName = context.payload.repository?.full_name || '';
@@ -100,7 +100,7 @@ module.exports = async function checkTrigger({ github, context, core }) {
       ? await hasWritePermission(sender)
       : false;
 
-    if (event === 'pull_request_target') {
+    if (event === 'pull_request' || event === 'pull_request_target') {
       if (isFork && !hasAssociation && !hasWriteAccess) {
         console.log(`Fork PR from ${sender} without valid association (${association}), skipping`);
         shouldRun = false;

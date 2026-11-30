@@ -149,6 +149,23 @@ describe('scenario harness', () => {
     assert.equal(trace.outputs['should-run'], 'false');
   });
 
+  it('covers untrusted fork PR skip guardrail under pull_request', async () => {
+    const trace = await runScenario({
+      name: 'untrusted fork skip (pull_request)',
+      eventName: 'pull_request',
+      eventFixture: 'fixtures/events/fork-pr-untrusted.json',
+      githubFixtures: {
+        'repos.getCollaboratorPermissionLevel': 'fixtures/github/collaborator-read.json',
+      },
+      env: {
+        OUTCOME: 'skipped',
+      },
+      commentMode: 'none',
+    });
+
+    assert.equal(trace.outputs['should-run'], 'false');
+  });
+
   it('handles malformed session marker with safe fallback warning', async () => {
     const trace = await runScenario({
       name: 'malformed marker fallback',

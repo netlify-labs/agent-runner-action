@@ -281,7 +281,7 @@ runs:
               core.setOutput('reaction-id', result.data.id);
               core.setOutput('reaction-target', 'issue');
               core.setOutput('reaction-target-id', context.payload.issue.number);
-            } else if (event === 'pull_request_target') {
+            } else if (event === 'pull_request' || event === 'pull_request_target') {
               result = await github.rest.reactions.createForIssue({
                 owner, repo, issue_number: context.payload.pull_request.number, content: 'eyes'
               });
@@ -839,8 +839,9 @@ runs:
     #
     # SECURITY INVARIANT — do not break this without reading the whole note:
     #
-    # This workflow runs under `pull_request_target`, which means secrets
-    # (NETLIFY_AUTH_TOKEN, elevated GITHUB_TOKEN) are in scope, AND we check
+    # Workflows pinned to `pull_request_target` (the template now uses
+    # `pull_request` scoped to same-repo PRs) have secrets
+    # (NETLIFY_AUTH_TOKEN, elevated GITHUB_TOKEN) in scope, AND we check
     # out `head.sha` — the PR author's code, from a fork they control. This
     # is the exact "pwn request" pattern described at
     # https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/
