@@ -131,7 +131,7 @@ on:
           - claude
           - gemini
         default: 'codex'
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
   pull_request_review_comment:
     types: [created]
@@ -479,13 +479,22 @@ workflows do not break; SDK dispatch does not use CLI filter selection.
 - Common `@netlify` typos (`@nelify`, `@netlfy`, etc.) are recognised
 - Only status comments carry runner/session state markers. Result comments are scrubbed so user or agent prose cannot reflect status/history/state markers into bot-authored comments; they carry only a result identifier marker for the PR history TOC.
 
-### Trust model and `pull_request_target`
+### Trust model and PR triggers
 
-The example workflow uses the `pull_request_target` trigger so that PRs opened from forks can trigger agent runs. This trigger is powerful: it runs in the context of the base repository with access to repository secrets (`NETLIFY_AUTH_TOKEN`) and a write-scoped `GITHUB_TOKEN`. Combined with checking out the PR's head commit, this is the pattern GitHub Security Lab describes as a ["pwn request"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/) — if misused, it lets a fork PR author exfiltrate secrets or push to your repo.
+The workflow uses the `pull_request` trigger to start a run when a PR is opened with `@netlify` in its body. Earlier versions used `pull_request_target`, which GitHub [blocks by default in public repositories since December 2, 2026](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/).
 
-This action is safe under that trigger because:
+**Migrating:** in your `netlify-agents.yml`, change `pull_request_target:` to `pull_request:`. Nothing else changes. The action still accepts `pull_request_target` (for private repos, or repos with an Actions event policy that allows it), but `pull_request` is the recommended trigger.
 
-1. **Author-association gate.** Before checkout, the action checks `author_association` on the event and drops anything that isn't `COLLABORATOR`, `MEMBER`, `OWNER`, or a user with write permission on the repo. Fork PRs from outside contributors are skipped.
+What `pull_request` means in practice:
+
+- **PRs from branches in the same repo** behave as before: secrets are available, `GITHUB_TOKEN` gets the permissions in your workflow's `permissions:` block, and the agent runs.
+- **PRs from forks** don't start a run when opened. GitHub gives `pull_request` runs from forks no secrets and a read-only token, so the action skips them, even when the author is a collaborator. To run the agent on a fork PR, a trusted user comments `@netlify <request>` on it.
+
+Comment and review events (`issue_comment`, `pull_request_review`, `pull_request_review_comment`) on a fork PR run in the base repository's context, with access to repository secrets (`NETLIFY_AUTH_TOKEN`) and a write-scoped `GITHUB_TOKEN`. The action then checks out the PR's head commit. That combination is the pattern GitHub Security Lab describes as a ["pwn request"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/): if misused, it lets a fork PR author exfiltrate secrets or push to your repo.
+
+This action is safe in that context because:
+
+1. **Author-association gate.** Before checkout, the action checks `author_association` on the event and drops anything that isn't `COLLABORATOR`, `MEMBER`, `OWNER`, or a user with write permission on the repo. Comments from outside contributors are skipped.
 2. **No PR code is executed on the runner.** After checkout, the workflow only inspects `package.json` for framework detection, runs `git diff` against the base branch, installs action-owned dependencies from `github.action_path`, installs a pinned Netlify CLI for site metadata, and hands the prompt to Netlify's remote agent service. The agent itself runs on Netlify infrastructure, not on your runner.
 
 **If you fork this workflow, do not add steps that execute PR-supplied code** (e.g. `npm install` against the PR's `package.json`, running the project's tests/linter/build, or any tool that loads config files from the workspace). Any such step turns this from "trusted-only trigger that calls a remote API" into a credential exfiltration vector. If you need to run PR code, switch to the two-workflow `pull_request` + `workflow_run` pattern described in the GitHub Security Lab article above.
