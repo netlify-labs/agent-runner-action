@@ -82,6 +82,32 @@ describe('getContext', () => {
     assert.equal(core.outputs['linked-pr-number'], '');
   });
 
+  for (const eventName of ['pull_request', 'pull_request_target']) {
+    it(`extracts PR context from ${eventName} opened`, async () => {
+      const context = {
+        eventName,
+        payload: {
+          action: 'opened',
+          pull_request: {
+            number: 7,
+            body: '@netlify claude tidy the README',
+            html_url: 'https://github.com/o/r/pull/7',
+            head: { ref: 'feat/readme', sha: 'deadbeef' },
+            base: { ref: 'main' },
+          },
+        },
+        repo: { owner: 'o', repo: 'r' },
+      };
+      await getContext({ github: mockGithub(), context, core });
+      assert.equal(core.outputs['issue-number'], 7);
+      assert.equal(core.outputs['is-pr'], 'true');
+      assert.equal(core.outputs['head-sha'], 'deadbeef');
+      assert.equal(core.outputs['base-ref'], 'main');
+      assert.equal(core.outputs['agent'], 'claude');
+      assert.ok(core.outputs['trigger-text'].includes('◌ https://github.com/o/r/pull/7'));
+    });
+  }
+
   it('extracts context from issues event', async () => {
     const context = {
       eventName: 'issues',

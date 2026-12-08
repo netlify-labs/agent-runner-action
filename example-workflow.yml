@@ -86,7 +86,7 @@ on:
         required: false
         type: string
         default: ''
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
   pull_request_review_comment:
     types: [created]
