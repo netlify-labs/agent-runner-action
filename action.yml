@@ -281,7 +281,7 @@ runs:
               core.setOutput('reaction-id', result.data.id);
               core.setOutput('reaction-target', 'issue');
               core.setOutput('reaction-target-id', context.payload.issue.number);
-            } else if (event === 'pull_request_target') {
+            } else if (event === 'pull_request' || event === 'pull_request_target') {
               result = await github.rest.reactions.createForIssue({
                 owner, repo, issue_number: context.payload.pull_request.number, content: 'eyes'
               });
@@ -839,7 +839,9 @@ runs:
     #
     # SECURITY INVARIANT — do not break this without reading the whole note:
     #
-    # This workflow runs under `pull_request_target`, which means secrets
+    # Comment and review events on a fork PR (issue_comment,
+    # pull_request_review, pull_request_review_comment), and the legacy
+    # `pull_request_target` trigger, run in the base repo's context: secrets
     # (NETLIFY_AUTH_TOKEN, elevated GITHUB_TOKEN) are in scope, AND we check
     # out `head.sha` — the PR author's code, from a fork they control. This
     # is the exact "pwn request" pattern described at
@@ -847,7 +849,8 @@ runs:
     #
     # It is currently safe ONLY because:
     #   1. src/check-trigger.js gates on author_association BEFORE this step
-    #      runs, so untrusted fork-PR authors never reach checkout.
+    #      runs, so untrusted commenters and fork-PR authors never reach
+    #      checkout. (`pull_request` runs from forks are skipped outright.)
     #   2. NOTHING that runs after this checkout executes PR-supplied code.
     #      The remaining steps only `grep package.json`, `git fetch`/`diff`,
     #      install a pinned netlify CLI, and call the remote Netlify API.

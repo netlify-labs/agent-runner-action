@@ -11,6 +11,11 @@ const utils = require('./utils');
  */
 module.exports = async function checkTrigger({ github, context, core }) {
   const event = context.eventName;
+  // `pull_request` replaces `pull_request_target`, which GitHub blocks by
+  // default in public repos since 2026-12-02. Both are still accepted so
+  // workflows that haven't switched (private repos, or repos with an event
+  // policy that allows it) keep working.
+  const isPrEvent = event === 'pull_request' || event === 'pull_request_target';
   let shouldRun = false;
   let triggerBody = '';
 
@@ -36,10 +41,10 @@ module.exports = async function checkTrigger({ github, context, core }) {
   // Determine the text to scan for @netlify
   if (event === 'workflow_dispatch') {
     shouldRun = true;
-  } else if (event === 'pull_request_target') {
+  } else if (isPrEvent) {
     const payload = /** @type {Record<string, unknown>} */ (context.payload || {});
     if (payload.action === 'synchronize') {
-      console.log('Skipping pull_request_target synchronize; use an explicit @netlify comment for follow-up runs');
+      console.log(`Skipping ${event} synchronize; use an explicit @netlify comment for follow-up runs`);
       triggerBody = '';
     } else {
       triggerBody = (context.payload.pull_request || {}).body || '';
@@ -81,7 +86,7 @@ module.exports = async function checkTrigger({ github, context, core }) {
     let association = '';
     let isFork = false;
 
-    if (event === 'pull_request_target') {
+    if (isPrEvent) {
       association = (context.payload.pull_request || {}).author_association || '';
       const headRepoName = context.payload.pull_request?.head?.repo?.full_name || '';
       const baseRepoName = context.payload.repository?.full_name || '';
@@ -100,7 +105,13 @@ module.exports = async function checkTrigger({ github, context, core }) {
       ? await hasWritePermission(sender)
       : false;
 
-    if (event === 'pull_request_target') {
+    if (event === 'pull_request' && isFork) {
+      // GitHub gives `pull_request` runs from forks no secrets and a read-only
+      // token, so the agent can't start here, whoever opened the PR.
+      // Comment events run in the base repo's context and still work.
+      console.log('Fork PR opened under pull_request: secrets are unavailable to fork runs, skipping. Comment "@netlify <request>" on the PR to start a run.');
+      shouldRun = false;
+    } else if (isPrEvent) {
       if (isFork && !hasAssociation && !hasWriteAccess) {
         console.log(`Fork PR from ${sender} without valid association (${association}), skipping`);
         shouldRun = false;

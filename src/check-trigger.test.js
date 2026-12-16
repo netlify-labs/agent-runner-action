@@ -223,6 +223,62 @@ describe('checkTrigger', () => {
     assert.equal(core.outputs['should-run'], 'false');
   });
 
+  it('triggers on pull_request opened from a same-repo branch', async () => {
+    const context = makeContext('pull_request', {
+      action: 'opened',
+      pull_request: {
+        body: '@netlify build',
+        author_association: 'MEMBER',
+        head: { repo: { full_name: 'owner/repo' } },
+      },
+      sender: { login: 'member' },
+    });
+    await checkTrigger({ github: mockGithub(), context, core });
+    assert.equal(core.outputs['should-run'], 'true');
+  });
+
+  it('skips pull_request from a fork even for trusted authors (no secrets in fork runs)', async () => {
+    const context = makeContext('pull_request', {
+      action: 'opened',
+      pull_request: {
+        body: '@netlify build',
+        author_association: 'OWNER',
+        head: { repo: { full_name: 'owner-fork/repo' } },
+      },
+      sender: { login: 'owner' },
+    });
+    await checkTrigger({ github: mockGithub(), context, core });
+    assert.equal(core.outputs['should-run'], 'false');
+  });
+
+  it('does NOT trigger pull_request synchronize from stale PR body text', async () => {
+    const context = makeContext('pull_request', {
+      action: 'synchronize',
+      pull_request: {
+        body: '@netlify build',
+        author_association: 'OWNER',
+        head: { repo: { full_name: 'owner/repo' } },
+      },
+      sender: { login: 'owner' },
+    });
+    await checkTrigger({ github: mockGithub(), context, core });
+    assert.equal(core.outputs['should-run'], 'false');
+  });
+
+  it('does not trigger pull_request without @netlify in the body', async () => {
+    const context = makeContext('pull_request', {
+      action: 'opened',
+      pull_request: {
+        body: 'regular PR description',
+        author_association: 'OWNER',
+        head: { repo: { full_name: 'owner/repo' } },
+      },
+      sender: { login: 'owner' },
+    });
+    await checkTrigger({ github: mockGithub(), context, core });
+    assert.equal(core.outputs['should-run'], 'false');
+  });
+
   it('respects ALLOWED_USERS for workflow_dispatch', async () => {
     process.env.ALLOWED_USERS = 'alice,bob';
     const context = makeContext('workflow_dispatch', {

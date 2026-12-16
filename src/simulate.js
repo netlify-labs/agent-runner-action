@@ -248,7 +248,7 @@ function inferEventName(payload) {
   if (hasReview && hasPullRequest) return 'pull_request_review';
   if (hasComment && hasPullRequest && !hasIssue) return 'pull_request_review_comment';
   if (hasComment && hasIssue) return 'issue_comment';
-  if (hasPullRequest) return 'pull_request_target';
+  if (hasPullRequest) return 'pull_request';
   if (hasIssue) return 'issues';
 
   throw new Error('Unable to infer event type from fixture payload.');
