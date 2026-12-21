@@ -597,6 +597,34 @@ function ghContainsExpressions(field) {
   return TRIGGER_BASES.map(base => `contains(${field}, '@${base}')`);
 }
 
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+
+/**
+ * A cut can land inside a fenced code block (a Mermaid diagram in a PR description, say), which
+ * leaves it open: GitHub then renders the rest of the comment as code, or a diagram error. Drop
+ * the unfinished block, or close it when nothing comes before it.
+ * @param {string} text
+ * @returns {string}
+ */
+function closeOpenCodeBlock(text) {
+  const lines = text.split('\n');
+  let openAt = -1;
+  let fence = '';
+  lines.forEach((line, i) => {
+    const m = line.match(FENCE_LINE);
+    if (!m) return;
+    if (openAt === -1) {
+      openAt = i;
+      fence = m[1];
+    } else if (m[1][0] === fence[0] && m[1].length >= fence.length) {
+      openAt = -1;
+    }
+  });
+  if (openAt === -1) return text;
+  const before = lines.slice(0, openAt).join('\n').trimEnd();
+  return before || `${text}\n${fence}`;
+}
+
 /**
  * Format a prompt for display in a GitHub comment.
  * Bolds the first line and blockquotes all lines.
@@ -619,11 +647,12 @@ function formatPromptBlock(prompt, sourceUrl) {
     // Cut at the last newline at or before the limit to avoid mid-line truncation
     const lastNewline = prompt.lastIndexOf('\n', MAX_LENGTH);
     const cutAt = lastNewline > 0 ? lastNewline : MAX_LENGTH;
-    display = prompt.slice(0, cutAt).trimEnd() + '…';
+    display = closeOpenCodeBlock(prompt.slice(0, cutAt).trimEnd()) + '…';
     truncated = true;
   }
   const lines = display.split('\n');
-  lines[0] = `**${lines[0]}**`;
+  // Bolding a fence line would stop it being a fence and break the block below it.
+  if (!FENCE_LINE.test(lines[0])) lines[0] = `**${lines[0]}**`;
   if (truncated && sourceUrl) {
     lines[lines.length - 1] += ` [See full prompt](${sourceUrl})`;
   }

@@ -207,6 +207,34 @@ describe('formatPromptBlock', () => {
     assert.ok(!result.includes('See full prompt'));
   });
 
+  it('does not leave a code block open when the cut falls inside it', () => {
+    const prompt = [
+      '## What changed',
+      '',
+      'a'.repeat(200),
+      '',
+      '```mermaid',
+      'flowchart LR',
+      ...Array.from({ length: 10 }, (_, i) => `  A${i} --> B${i}[step ${i}]`),
+      '```',
+      '',
+      'more text',
+    ].join('\n');
+    const result = utils.formatPromptBlock(prompt, 'https://github.com/foo/bar/pull/1');
+    const fences = result.split('\n').filter((l) => /^> (\*\*)?```/.test(l));
+    assert.equal(fences.length % 2, 0, 'every opened code block is closed');
+    assert.ok(!result.includes('flowchart LR'), 'no half diagram is shown');
+    assert.ok(result.includes('a'.repeat(200)));
+    assert.ok(result.includes('[See full prompt](https://github.com/foo/bar/pull/1)'));
+  });
+
+  it('closes the code block when the prompt starts with one', () => {
+    const prompt = '```\n' + 'x\n'.repeat(300);
+    const result = utils.formatPromptBlock(prompt);
+    const fences = result.split('\n').filter((l) => /^> (\*\*)?```/.test(l));
+    assert.equal(fences.length % 2, 0, 'every opened code block is closed');
+  });
+
   it('truncates at last newline before limit to avoid mid-line cuts', () => {
     // 300 chars on first line, newline, then 200 more chars
     const prompt = 'a'.repeat(300) + '\n' + 'x'.repeat(200);
